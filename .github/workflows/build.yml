@@ -14,8 +14,33 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.7
-      - run: gradle assembleDebug
+      - name: Build
+        run: |
+          set -e
+          mkdir -p out
+          # 1) مشروع اندرويد في جذر المستودع (بعد فك الملفات)
+          if [ -f settings.gradle.kts ]; then
+            gradle assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk out/app-debug.apk
+          fi
+          # 2) ملفات zip مرفوعة كما هي بدون فك: تنفك وتنبني تلقائيا
+          shopt -s nullglob
+          for z in *.zip; do
+            n="${z%.zip}"
+            mkdir -p "_zip/$n"
+            unzip -q -o "$z" -d "_zip/$n"
+            s=$(find "_zip/$n" -maxdepth 3 -name settings.gradle.kts | head -n 1)
+            if [ -z "$s" ]; then
+              echo "لا يوجد مشروع اندرويد داخل $z"
+              continue
+            fi
+            d=$(dirname "$s")
+            gradle -p "$d" assembleDebug
+            cp "$d/app/build/outputs/apk/debug/app-debug.apk" "out/$n.apk"
+          done
+          ls -l out
+          [ -n "$(ls -A out)" ]
       - uses: actions/upload-artifact@v4
         with:
-          name: app-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: apk
+          path: out/*.apk
